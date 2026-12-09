@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grft"
+version = "0.1.0"
+description = "Graph-guided trajectory evolution for rejection sampling fine-tuning"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["httpx>=0.27,<1"]
+
+[project.optional-dependencies]
+nli = ["torch>=2.2", "transformers>=4.48,<6"]
+tokenizer = ["transformers>=4.48,<6"]
+dev = ["pytest>=8,<9", "ruff>=0.8,<1", "build>=1,<2"]
+
+[project.scripts]
+grft = "grft.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

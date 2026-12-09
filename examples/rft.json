@@ -1,0 +1,9 @@
+{
+  "initial_trajectories": 4,
+  "evolution": {
+    "target_trajectories": 0,
+    "max_attempts": 0
+  },
+  "max_new_steps": 64,
+  "training_context_tokens": 131072
+}

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m unittest discover -s tests -v
+      - run: python examples/offline_demo.py --output outputs/ci-demo
+      - run: grft validate --input examples/questions.jsonl
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python -m build
+      - name: Check built wheel outside the checkout
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/grft-wheel"
+          "$RUNNER_TEMP/grft-wheel/bin/python" -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/grft-wheel/bin/python" -c "import grft"
+          "$RUNNER_TEMP/grft-wheel/bin/grft" --help
+      - run: python tools/build_release.py --output "$RUNNER_TEMP/grft-source.zip"

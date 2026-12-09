@@ -1,0 +1,25 @@
+name: Experiment report
+description: Share a reproduction, comparison, or extension.
+title: "[Experiment] "
+body:
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup and protocol
+      description: Commit, model/provider versions, tools, task source and splits, evaluator, and selection rule.
+    validations:
+      required: true
+  - type: textarea
+    id: budget
+    attributes:
+      label: Budget and realized cost
+      description: Seed, candidate, and attempt budgets; actual trajectory counts; generation, tool, annotation, and selection costs.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Results and artifacts
+      description: Scores, uncertainty, commands, configuration, and shareable artifacts. Separate measured results from interpretations.
+    validations:
+      required: true

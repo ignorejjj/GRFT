@@ -1,0 +1,13 @@
+{
+  "initial_trajectories": 2,
+  "evolution": {
+    "target_trajectories": 2,
+    "max_attempts": 20,
+    "lambda_correctness": 0.5,
+    "selection_threshold": 0.000001,
+    "fallback": "coverage",
+    "allow_root_fallback": false
+  },
+  "max_new_steps": 64,
+  "training_context_tokens": 131072
+}

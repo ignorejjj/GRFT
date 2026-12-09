@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G-RFT repository visual sources</title>
+<style>html,body{margin:0;background:#080e19}canvas{display:block;width:100%;height:auto}</style>
+<canvas id="art" width="1600" height="500" role="img" aria-label="G-RFT trajectory evolution illustration"></canvas>
+<script>
+const canvas=document.getElementById('art'),ctx=canvas.getContext('2d');
+const C={bg:'#080e19',fg:'#f0f5ff',muted:'#9eafc5',line:'#29384c',blue:'#75baff',mint:'#7ae2be',orange:'#e8b079',purple:'#b5a4ef'};
+const clamp=x=>Math.max(0,Math.min(1,x));
+const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
+function text(t,x,y,size=28,color=C.fg,weight=400,align='left'){
+ ctx.font=`${weight} ${size}px Arial,sans-serif`;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(t,x,y);
+}
+function line(x1,y1,x2,y2,color=C.line,w=2,dash=[]){
+ ctx.beginPath();ctx.setLineDash(dash);ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=w;ctx.stroke();ctx.setLineDash([]);
+}
+function circle(x,y,r,color,outline=false){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx[outline?'strokeStyle':'fillStyle']=color;ctx.lineWidth=2;ctx[outline?'stroke':'fill']();}
+function base(height){canvas.height=height;ctx.fillStyle=C.bg;ctx.fillRect(0,0,1600,height);ctx.lineCap='round';ctx.lineJoin='round';}
+function curve(points,color,width=4,progress=1){
+ ctx.save();ctx.beginPath();ctx.moveTo(points[0],points[1]);ctx.bezierCurveTo(...points.slice(2));ctx.strokeStyle=color;ctx.lineWidth=width;
+ if(progress<1){ctx.setLineDash([900*progress,900]);}ctx.stroke();ctx.restore();
+}
+function cover(t){
+ base(500);
+ for(let x=875;x<1560;x+=38)for(let y=48;y<460;y+=38)circle(x,y,1,'#1d2b3e');
+ text('G-RFT',86,236,148,C.fg,750);
+ text('Reuse the progress.',94,311,37,C.blue,500);
+ text('Explore the next decision.',94,361,37,C.fg,500);
+ text('Graph-based Rejection Sampling Fine-Tuning',96,447,25,C.muted);
+ const ys=[142,250,358],xs=[925,1055,1185,1315,1445];
+ ys.forEach((y,i)=>{const c=[C.blue,C.orange,C.purple][i];line(925,y,1445,y,C.line,3);xs.forEach(x=>circle(x,y,6,c));});
+ line(1055,142,1055,358,'#6a7c93',2,[4,7]);
+ const p=[1185,250,1280,250,1275,193,1380,193];
+ curve(p,C.mint,6);line(1380,193,1480,193,C.mint,6);
+ circle(1185,250,14,C.mint);circle(1480,193,7,C.mint);
+ const u=(t%6)/6;
+ const x=1185+(1480-1185)*ease(u),y=x<1380?250-57*ease((x-1185)/195):193;
+ ctx.shadowBlur=20;ctx.shadowColor=C.mint;circle(x,y,5,C.fg);ctx.shadowBlur=0;
+ text('retain',1035,411,23,C.muted);text('continue',1310,411,23,C.mint);
+}
+function method(t){
+ base(760);
+ const phase=Math.min(3,Math.floor(t/3));
+ const titles=['Align shared evidence.','Choose where to continue.','Keep the prefix. Explore a new suffix.','Update experience. Select a demonstration.'];
+ const subs=['Different histories can contain semantically equivalent facts.','Compare action diversity and observed continuation returns.','Continue from one complete parent history with the frozen model.','New trajectories inform the next selection; admitted candidates compete for SFT.'];
+ text('G-RFT',72,66,28,C.blue,700);text('Graph-guided trajectory evolution',1520,66,23,C.muted,400,'right');
+ text(titles[phase],72,143,48,C.fg,700);text(subs[phase],75,193,27,C.muted);
+ const xs=[280,445,610,775,940,1105],ys=[300,410];
+ ys.forEach((y,i)=>{const col=i?C.orange:C.blue;line(280,y,1105,y,col,3);xs.forEach(x=>circle(x,y,8,col));text(`Seed ${i+1}`,76,y+8,27,C.muted);text(i?'answer B':'answer A',1150,y+8,24,col);});
+ line(445,300,445,410,C.muted,2,[5,7]);
+ text('Shared fact',445,260,25,C.muted,400,'center');
+ if(phase>=1){
+   ctx.strokeStyle=C.mint;ctx.lineWidth=2;ctx.strokeRect(255,379,380,63);
+   circle(610,410,18,C.mint);circle(610,410,28,'#365d5d',true);
+   text('Complete parent prefix',255,478,24,C.mint,600);
+ }
+ // A child history keeps a literal copy of one parent's prefix, never mixed histories.
+ if(phase>=2){
+   const p=ease((t-6)/2);
+   ctx.globalAlpha=p;
+   text('Child',76,566,27,C.mint);
+   line(280,558,610,558,C.orange,4,[6,5]);[280,445,610].forEach(x=>circle(x,558,7,C.orange));
+   line(610,442,610,531,C.muted,2,[4,6]);
+   curve([610,558,750,558,750,510,875,510],C.mint,6,p);
+   if(p>.75){line(875,510,1105,510,C.mint,6);circle(875,510,8,C.mint);circle(1105,510,8,C.mint);}
+   text('Retained messages + tool observations',280,614,23,C.muted);
+   text('New suffix',910,558,27,C.mint,600);
+   ctx.globalAlpha=1;
+ }
+ if(phase===3){
+   line(1180,510,1280,510,C.mint,3);ctx.strokeStyle='#335c56';ctx.strokeRect(1280,470,248,86);
+   text('SFT export',1404,507,28,C.mint,700,'center');text('0 or 1 per question',1404,537,20,C.muted,400,'center');
+ }
+ const labels=['Align facts','Select a cut','Generate suffix','Update & select'];
+ labels.forEach((s,i)=>{const x=75+i*380;line(x,670,x+320,670,i<=phase?C.mint:C.line,3);text(s,x,711,26,i===phase?C.fg:C.muted,i===phase?700:400);});
+ text('Conceptual illustration; not benchmark data. Histories stay separate.',75,748,19,C.muted);
+}
+function results(data){
+ base(900);
+ text('More useful exploration. Better training data.',72,88,50,C.fg,700);
+ text('Paper-reported results across five search benchmarks',75,139,28,C.muted);
+ text('G-RFT vs RFT',1515,72,22,C.muted,400,'right');
+ text('+2.04 / +2.59 pts',1515,118,35,C.mint,700,'right');
+ const cols=[510,695,890,1090,1270,1460];
+ const heads=['BC','BC-ZH','DeepSearchQA','WideSearch','HLE','Avg.'];
+ ctx.fillStyle='#102338';ctx.fillRect(1385,188,150,586);
+ heads.forEach((s,i)=>text(s,cols[i],227,i===2?24:27,C.muted,500,'center'));
+ text('Backbone / method',75,227,26,C.muted);
+ line(75,251,1535,251,C.line,2);
+ ['Qwen3-8B','Qwen3-14B'].forEach((model,g)=>{
+   let y=296+g*256;
+   text(model,75,y,28,C.blue,700);
+   const rr=data.rows.filter(r=>r.backbone===model&&['RFT','RFT+','G-RFT'].includes(r.method));
+   rr.forEach((r,j)=>{
+     const yy=y+58+j*60,is=r.method==='G-RFT';
+     if(is){ctx.fillStyle='#102522';ctx.fillRect(75,yy-39,1460,57);}
+     text(r.method,100,yy,29,is?C.mint:C.fg,is?700:400);
+     [...r.means,r.avg].forEach((v,k)=>text(v.toFixed(2),cols[k],yy,32,is?C.mint:C.fg,is?700:400,'center'));
+   });
+   line(75,y+209,1535,y+209,C.line,1);
+ });
+ text('Two seeds + up to two continuations for G-RFT; four independent rollouts for RFT / RFT+.',75,815,25,C.muted);
+ text('Means over 3 runs. Accuracy / item-level F1 (%). Full uncertainty and protocol: docs/research.md',75,861,23,C.muted);
+}
+window.draw=(kind,t=0,data=null)=>{if(kind==='cover')cover(t);else if(kind==='method')method(t);else results(data)};
+window.draw('cover');window.__ready=true;
+let start=null;
+function tick(now){if(start===null)start=now;if(!window.__recording){const kind=new URLSearchParams(location.search).get('kind')||'cover';if(kind!=='results')window.draw(kind,((now-start)/1000)%(kind==='cover'?6:12));}requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+</script>
+</html>

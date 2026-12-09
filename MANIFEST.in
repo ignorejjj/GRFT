@@ -1,0 +1,8 @@
+include LICENSE README.md README.zh-CN.md CITATION.cff CONTRIBUTING.md SECURITY.md CHANGELOG.md .env.example .gitignore .gitattributes
+recursive-include docs *.md *.svg *.png *.pdf *.json *.html
+recursive-include assets *.gif *.png *.svg
+recursive-include .github *.md *.yml *.yaml
+recursive-include examples *.py *.json *.jsonl
+recursive-include tests *.py
+recursive-include tools *.py
+global-exclude *.py[cod] .DS_Store

@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a reproducible problem with G-RFT.
+title: "[Bug] "
+body:
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Python, OS, G-RFT version or commit, and relevant provider/tool versions.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Commands, configuration, and sample input. Remove credentials and private data.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include the error and relevant sanitized output.
+    validations:
+      required: true

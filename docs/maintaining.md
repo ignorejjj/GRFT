@@ -49,11 +49,16 @@ reference was FlashRSI; all G-RFT geometry and motion here are original, and no
 FlashRSI graphic is redistributed.
 
 The animation first generates three independent seeds simultaneously (an example
-of configurable N), then selects a prefix, generates a continuation, updates
-the graph, and selects a second continuation from the expanded pool. The final
-frame highlights one complete training trajectory. Three illustrated seeds do
-not change the paper's two-seed experimental preset. Use `--kind method` or
-`--kind cover` to regenerate one animation without rebuilding the other assets.
+of configurable N). Identically shaped facts physically coalesce into shared
+nodes, whose colored ring segments retain their source memberships. A parent
+prefix is selected, a continuation grows, and its new evidence joins the graph
+before the next continuation is selected. Colored edges preserve provenance;
+merging facts never authorizes splicing different histories. The final frame
+highlights one complete training trajectory. The method GIF contains no text;
+the cover contains only the large G-RFT wordmark. Keep explanations in the README
+caption and alt text. Three illustrated seeds do not change the paper's two-seed
+experimental preset. Use `--kind method` or `--kind cover` to regenerate one
+animation without rebuilding the other assets.
 
 ## Build an archive
 

@@ -96,12 +96,13 @@ candidate-yield result, not an inference-speed claim.
 ## How it works
 
 <p align="center">
-  <img src="assets/readme/trajectory-evolution.gif" alt="Three illustrative seeds roll out simultaneously. G-RFT selects a prefix, generates a new suffix, updates the graph, and selects a second continuation from the expanded pool." width="100%">
+  <img src="assets/readme/trajectory-evolution.gif" alt="Three trajectories grow in parallel. Matching fact shapes move together and merge into shared graph nodes with multicolored rings. A selected parent prefix is highlighted, a new suffix grows, its evidence merges into the graph, and a second continuation is selected and generated." width="100%">
 </p>
 
 *Conceptual animation with three illustrative seeds; the seed count is configurable.
-The paper uses two seeds. Colors distinguish histories and fresh continuations;
-the diagram does not represent a measured run or relative costs.*
+The paper uses two seeds. Matching shapes merge into shared fact nodes; colored
+edges retain trajectory provenance. Node merging does not splice histories.
+The diagram does not represent a measured run or relative costs.*
 
 1. **Align evidence.** Extract tool-supported facts and align semantic equivalents across complete trajectories. Shared facts connect experience; histories remain independent.
 2. **Choose a continuation.** Advantage-weighted action entropy prioritizes locations where observed actions differ in meaning and return. Returns combine correctness and newly acquired relevant information.

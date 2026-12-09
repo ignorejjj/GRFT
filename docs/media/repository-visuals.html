@@ -22,132 +22,128 @@ function curve(points,color,width=4,progress=1){
  ctx.save();ctx.beginPath();ctx.moveTo(points[0],points[1]);ctx.bezierCurveTo(...points.slice(2));ctx.strokeStyle=color;ctx.lineWidth=width;
  if(progress<1){ctx.setLineDash([900*progress,900]);}ctx.stroke();ctx.restore();
 }
-// All geometry and progress are deterministic functions of time.
-// Three concurrent seeds illustrate arbitrary N, not the paper's N=2 preset.
-const seeds=[
- {id:'Rollout 1',color:C.blue,points:[[140,385],[290,280],[465,280],[635,294],[810,270],[995,283],[1190,270],[1415,280]],duration:3.7},
- {id:'Rollout 2',color:C.orange,points:[[140,385],[290,390],[465,403],[635,385],[810,405],[995,385],[1190,403],[1415,390]],duration:4.2},
- {id:'Rollout 3',color:C.purple,points:[[140,385],[290,500],[465,490],[635,507],[810,493],[995,510],[1190,492],[1415,505]],duration:3.95}
-];
-const firstSuffix=[[635,385],[722,448],[815,556],[900,613],[1090,613],[1250,600],[1415,618]];
-const secondSuffix=[[1090,613],[1160,652],[1248,716],[1330,739],[1415,739]];
+// A visual information graph: equal shapes are equivalent tool-supported facts.
+// Colored edges retain each trajectory's provenance when fact nodes coalesce.
+const seedColors=[C.blue,C.orange,C.purple];
+const rawSeeds=[240,440,640].map(y=>[[130,440],[360,y],[590,y],[820,y],[1050,y],[1330,y],[1460,y]]);
+const lerpPoint=(a,b,p)=>[a[0]+(b[0]-a[0])*p,a[1]+(b[1]-a[1])*p];
+const mergePhase=t=>ease((t-4.2)/2.6);
+const updatePhase=t=>ease((t-13.4)/2.2);
+function graphSeeds(t){
+ const m=mergePhase(t),u=updatePhase(t);
+ return rawSeeds.map((path,i)=>path.map((p,j)=>{
+  if(j===1)return lerpPoint(p,[360,440],m);
+  if(j===3&&i<2)return lerpPoint(p,[820,340],m);
+  if(j===4&&i>0)return lerpPoint(p,[1050,540],m);
+  if(j===5&&i===2)return lerpPoint(p,[1230,660],u);
+  return p;
+ }));
+}
 function pointAlong(points,p){
- const lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
- const total=lengths.reduce((a,b)=>a+b,0),target=clamp(p)*total;
- let distance=0;
- for(let i=0;i<lengths.length;i++){
-  if(target<=distance+lengths[i]||i===lengths.length-1){
-   const f=clamp((target-distance)/lengths[i]);
-   return [points[i][0]+(points[i+1][0]-points[i][0])*f,points[i][1]+(points[i+1][1]-points[i][1])*f];
-  }
-  distance+=lengths[i];
+ const lens=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
+ const total=lens.reduce((a,b)=>a+b,0),target=clamp(p)*total;let dist=0;
+ for(let i=0;i<lens.length;i++){
+  if(target<=dist+lens[i]||i===lens.length-1)return lerpPoint(points[i],points[i+1],clamp((target-dist)/lens[i]));
+  dist+=lens[i];
  }
  return points[0];
 }
-function trail(points,p,color,width=3,active=false){
+function trail(points,p,color,width=4,active=false){
  p=clamp(p);if(p<=0)return;
- const end=pointAlong(points,p),lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
- const target=lengths.reduce((a,b)=>a+b,0)*p;
- ctx.beginPath();ctx.moveTo(...points[0]);let distance=0;
- for(let i=0;i<lengths.length;i++){
-  if(distance+lengths[i]<=target){ctx.lineTo(...points[i+1]);}else{ctx.lineTo(...end);break;}
-  distance+=lengths[i];
+ const lens=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
+ const target=lens.reduce((a,b)=>a+b,0)*p,end=pointAlong(points,p);let dist=0;
+ ctx.beginPath();ctx.moveTo(...points[0]);
+ for(let i=0;i<lens.length;i++){
+  if(dist+lens[i]<=target)ctx.lineTo(...points[i+1]);else{ctx.lineTo(...end);break;}
+  dist+=lens[i];
  }
  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
- distance=0;
- for(let i=1;i<points.length;i++){distance+=lengths[i-1];if(distance<=target+.01)circle(...points[i],6,color);}
- if(active&&p<1){ctx.save();ctx.shadowColor=color;ctx.shadowBlur=22;circle(...end,7,C.fg);ctx.restore();}
+ if(active&&p<1){ctx.save();ctx.shadowColor=color;ctx.shadowBlur=25;circle(...end,9,C.fg);ctx.restore();}
 }
-function ring(p,t,color){
+function reached(points,p,j){
+ let total=0,before=0;
+ for(let i=1;i<points.length;i++){const d=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);total+=d;if(i<=j)before+=d;}
+ return total*clamp(p)>=before-.01;
+}
+function factShape(x,y,kind,r=13){
+ ctx.beginPath();
+ if(kind==='diamond'){ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();}
+ else if(kind==='square'){ctx.rect(x-r,y-r,r*2,r*2);}
+ else if(kind==='hex'){for(let i=0;i<6;i++){const a=i*Math.PI/3;const p=[x+Math.cos(a)*r,y+Math.sin(a)*r];i?ctx.lineTo(...p):ctx.moveTo(...p);}ctx.closePath();}
+ else {ctx.arc(x,y,r,0,Math.PI*2);if(kind==='double'){ctx.moveTo(x+r*.42,y);ctx.arc(x,y,r*.42,0,Math.PI*2);}}
+}
+function fact(p,kind,color,r=13){
+ factShape(...p,kind,r);ctx.fillStyle=C.bg;ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
+}
+function shared(p,kind,colors,power=1){
+ ctx.save();ctx.shadowColor=colors[0];ctx.shadowBlur=12*power;fact(p,kind,C.fg,17);ctx.shadowBlur=0;
+ colors.forEach((c,i)=>{ctx.beginPath();ctx.arc(...p,26,i*Math.PI*2/colors.length+.12,(i+1)*Math.PI*2/colors.length-.12);ctx.strokeStyle=c;ctx.lineWidth=5;ctx.stroke();});ctx.restore();
+}
+function halo(p,t,color){
  const pulse=(Math.sin(t*5)+1)/2;
- ctx.save();ctx.globalAlpha=.3+pulse*.25;circle(...p,23+pulse*8,color,true);ctx.restore();circle(...p,13,color);circle(...p,4,C.fg);
+ ctx.save();ctx.globalAlpha=.4+pulse*.4;circle(...p,38+pulse*9,color,true);ctx.restore();
+ circle(...p,6,C.fg);
 }
-function relation(a,b,opacity=1,color='#71849f'){
- ctx.save();ctx.globalAlpha=opacity;line(...a,...b,color,1.7,[4,7]);circle(...a,11,color,true);circle(...b,11,color,true);ctx.restore();
+function check(p,color){
+ circle(...p,24,C.bg);circle(...p,24,color,true);
+ ctx.beginPath();ctx.moveTo(p[0]-10,p[1]);ctx.lineTo(p[0]-2,p[1]+8);ctx.lineTo(p[0]+12,p[1]-9);ctx.strokeStyle=color;ctx.lineWidth=5;ctx.stroke();
 }
-function state(t){
- if(t<4.5)return ['Roll out N trajectories. In parallel.','Each path starts from the same question and gathers its own evidence.','Parallel rollout'];
- if(t<7)return ['Compare experience. Choose a continuation.','Align shared facts, compare actions and returns, then select a parent prefix.','Select a prefix'];
- if(t<11)return ['Keep the prefix. Roll a new suffix.','The selected history stays intact while a fresh continuation unfolds.','Continue'];
- if(t<15)return ['New experience. A new continuation point.','Incorporate the child, update the graph, and choose again.','Update & select'];
- if(t<19)return ['Continue again, from the updated pool.','A generated trajectory can itself supply the next parent prefix.','Continue again'];
- return ['More exploration. One training demonstration.','Apply shared admission and quality selection to the complete candidate pool.','Select demonstration'];
-}
-function world(t,compact=false){
- const initial=seeds.map(s=>ease((t-.25)/s.duration));
- const child1=ease((t-7)/3.2),child2=ease((t-15)/3.2);
- const selecting1=t>=5.4&&t<11,selecting2=t>=13.2&&t<19,final=t>=19;
- // Dim finished alternatives when attention moves to a chosen prefix.
- seeds.forEach((s,i)=>{
-  ctx.save();ctx.globalAlpha=t<5.4?1:(i===1?.85:.34);
-  trail(s.points,initial[i],s.color,3,true);ctx.restore();
-  if(!compact){text(s.id,294,s.points[1][1]-23,23,s.color,500);}
+function world(t){
+ const paths=graphSeeds(t),m=mergePhase(t),u=updatePhase(t);
+ const progress=[3.6,4.05,3.8].map(d=>ease((t-.15)/d));
+ const childP=ease((t-9)/3.8),nextP=ease((t-17)/3.8);
+ const childNode=lerpPoint([1130,745],[1230,660],u);
+ const child=[paths[1][3],[915,605],childNode,[1410,740]];
+ const second=[childNode,[1340,550],[1455,455]];
+ const final=t>=21;
+ let fade=1-ease((t-23.25)/.75);
+ ctx.save();ctx.globalAlpha=fade;
+ // Simultaneous generation followed by continuous deformation into a shared graph.
+ paths.forEach((p,i)=>{ctx.save();ctx.globalAlpha=t<7?1:(i===1?.74:.35);trail(p,progress[i],seedColors[i],4,true);ctx.restore();});
+ if(t>=7.3){trail(paths[1].slice(0,4),1,C.orange,7);}
+ if(childP>0)trail(child,childP,C.mint,6,true);
+ if(t>=16)trail(child.slice(0,3),1,C.mint,8);
+ if(nextP>0)trail(second,nextP,'#f4d27d',6,true);
+ if(final){trail(paths[1].slice(0,4),1,C.orange,8);trail(child.slice(0,3),1,C.mint,8);trail(second,1,'#f4d27d',8);}
+ // Single shapes become multicolored shared nodes only when coalescence completes.
+ paths.forEach((path,i)=>{
+  path.forEach((p,j)=>{
+   if(j===0||!reached(path,progress[i],j))return;
+   if(j===1&&m===1)return;
+   if(j===3&&i<2&&m===1)return;
+   if(j===4&&i>0&&m===1)return;
+   if(j===5&&i===2&&u===1)return;
+   let kind=j===1?'diamond':j===3&&i<2?'hex':j===4&&i>0?'double':j===5&&i===2?'square':'circle';
+   ctx.save();ctx.globalAlpha=t<7?1:.62;fact(p,kind,seedColors[i],j===6?9:13);ctx.restore();
+  });
  });
- // Cross-trajectory fact alignment appears after independent collection.
- if(t>=4.5){
-  const p=ease((t-4.5)/.6);
-  relation(seeds[0].points[2],seeds[1].points[2],p*.75);
-  relation(seeds[1].points[2],seeds[2].points[2],p*.75);
-  relation(seeds[0].points[4],seeds[2].points[4],p*.5);
-  if(!compact&&t<7){text('shared evidence',465,222,23,C.muted,400,'center');}
+ if(m===1){shared([360,440],'diamond',seedColors);shared([820,340],'hex',[C.blue,C.orange]);shared([1050,540],'double',[C.orange,C.purple]);}
+ // Matching child evidence physically joins an existing graph node in the update.
+ if(childP>0){
+  child.forEach((p,j)=>{if(j===0||!reached(child,childP,j))return;if(j===2&&u===1)return;fact(p,j===2?'square':'circle',C.mint,j===3?9:13);});
  }
- // Prefix is drawn over its exact original path, never moved between parents.
- const prefix=seeds[1].points.slice(0,4);
- if(t>=5.4){trail(prefix,1,C.orange,6);}
- if(selecting1){ring(prefix.at(-1),t,C.mint);}
- if(!compact&&t>=5.4&&t<11){
-  text('SELECTED CUT',650,348,22,C.mint,700);
-  text('Complete prefix retained',300,439,23,C.orange,600);
- }
- if(child1>0){
-  trail(firstSuffix,child1,C.mint,5,true);
-  if(!compact){text('Continuation 1',905,658,24,C.mint,600);}
- }
- // The first child's new evidence informs the second selection.
- if(t>=11){
-  relation([995,385],[1090,613],ease((t-11)/.7)*.8,C.mint);
-  if(!compact&&t<15){text('new evidence updates the graph',1000,552,23,C.mint,400,'center');}
- }
- if(t>=13.2){trail(firstSuffix.slice(0,5),1,C.mint,7);}
- if(selecting2){ring([1090,613],t,C.orange);}
- if(!compact&&t>=13.2&&t<19){text('NEXT CUT',1090,582,22,C.orange,700,'center');}
- if(child2>0){
-  trail(secondSuffix,child2,'#f4d27d',5,true);
-  if(!compact){text('Continuation 2',1110,787,24,'#f4d27d',600);}
- }
- // One complete lineage is selected only after all candidates are collected.
- if(final){
-  trail(prefix,1,C.orange,6);trail(firstSuffix.slice(0,5),1,C.mint,7);trail(secondSuffix,1,'#f4d27d',7);
-  if(!compact){
-   ctx.fillStyle='#162a26';ctx.fillRect(1204,194,272,50);
-   text('1 selected SFT record',1340,228,24,C.mint,600,'center');
-   seeds.forEach((s,i)=>text(i===1?'eligible':'not selected',1436,s.points.at(-1)[1]+7,20,C.muted,400));
-   text('selected',1436,746,21,'#f4d27d',700);
-  }
- }
- // The common question is rendered on top of all seed paths.
- circle(140,385,34,C.bg);circle(140,385,34,C.blue,true);text('Q',140,397,33,C.fg,600,'center');
- if(!compact){text('Same question',140,448,23,C.muted,400,'center');}
+ if(u===1)shared(childNode,'square',[C.purple,C.mint]);
+ if(nextP>0)second.forEach((p,j)=>{if(j&&reached(second,nextP,j))fact(p,'circle','#f4d27d',j===2?9:13);});
+ // Competing locations briefly pulse before one full parent prefix is retained.
+ if(t>=6.9&&t<7.7){halo([360,440],t,C.blue);halo([1050,540],t,C.purple);}
+ if(t>=7.3&&t<12.7)halo(paths[1][3],t,C.mint);
+ if(t>=15.8&&t<20.8)halo(childNode,t,C.orange);
+ if(final)check(second.at(-1),'#f4d27d');
+ // A prompt symbol introduces the task without a text label.
+ circle(130,440,35,C.bg);circle(130,440,35,C.blue,true);
+ ctx.strokeStyle=C.fg;ctx.lineWidth=3;ctx.strokeRect(116,423,28,34);
+ line(122,433,138,433,C.fg,2);line(122,441,138,441,C.fg,2);line(122,449,132,449,C.fg,2);
+ ctx.restore();
 }
 function cover(t){
  base(500);
- text('G-RFT',86,215,143,C.fg,750);
- text('Roll out. Select.',94,296,39,C.blue,500);
- text('Continue. Repeat.',94,347,39,C.fg,500);
- text('Graph-based Rejection Sampling Fine-Tuning',96,449,24,C.muted);
- ctx.save();ctx.translate(735,-25);ctx.scale(.51,.51);world(t*2,true);ctx.restore();
- text(state(t*2)[2],1170,442,25,C.mint,600,'center');
+ text('G-RFT',76,295,154,C.fg,750);
+ ctx.save();ctx.translate(620,-16);ctx.scale(.62,.62);world(t*2);ctx.restore();
 }
 function method(t){
  base(900);
- const [title,subtitle]=state(t);
- text('G-RFT',72,57,28,C.blue,700);
- text('3 seeds shown · N is configurable',1520,57,23,C.muted,400,'right');
- text(title,72,123,45,C.fg,700);
- text(subtitle,75,174,25,C.muted);
- world(t);
- text('Frozen generator. Complete histories. Iterative graph updates.',75,862,25,C.muted);
- text('Conceptual illustration',1520,862,21,C.muted,400,'right');
+ // No titles, labels, counters, footnotes, or small print in the method film.
+ ctx.save();ctx.translate(0,-95);ctx.scale(1,1.18);world(t);ctx.restore();
 }
 function results(data){
  base(900);

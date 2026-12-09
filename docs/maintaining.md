@@ -39,14 +39,21 @@ The renderer uses a local canvas source at
 [media/repository-visuals.html](media/repository-visuals.html), deterministic
 frame times, and one GIF palette per sequence. It writes:
 
-- `assets/readme/cover.gif` and `.png`: six-second repository cover.
-- `assets/readme/trajectory-evolution.gif` and `.png`: twelve-second conceptual loop.
+- `assets/readme/cover.gif` and `.png`: twelve-second repository cover.
+- `assets/readme/trajectory-evolution.gif` and `.png`: twenty-four-second conceptual loop.
 - `assets/readme/results.png`: the paper's controlled RFT / RFT+ / G-RFT results.
 
 GIFs are silent repository illustrations. Check the beginning, phase boundaries,
 and final frames, plus the static posters. The user-supplied presentation
 reference was FlashRSI; all G-RFT geometry and motion here are original, and no
 FlashRSI graphic is redistributed.
+
+The animation first generates three independent seeds simultaneously (an example
+of configurable N), then selects a prefix, generates a continuation, updates
+the graph, and selects a second continuation from the expanded pool. The final
+frame highlights one complete training trajectory. Three illustrated seeds do
+not change the paper's two-seed experimental preset. Use `--kind method` or
+`--kind cover` to regenerate one animation without rebuilding the other assets.
 
 ## Build an archive
 

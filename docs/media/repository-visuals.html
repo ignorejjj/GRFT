@@ -22,60 +22,132 @@ function curve(points,color,width=4,progress=1){
  ctx.save();ctx.beginPath();ctx.moveTo(points[0],points[1]);ctx.bezierCurveTo(...points.slice(2));ctx.strokeStyle=color;ctx.lineWidth=width;
  if(progress<1){ctx.setLineDash([900*progress,900]);}ctx.stroke();ctx.restore();
 }
+// All geometry and progress are deterministic functions of time.
+// Three concurrent seeds illustrate arbitrary N, not the paper's N=2 preset.
+const seeds=[
+ {id:'Rollout 1',color:C.blue,points:[[140,385],[290,280],[465,280],[635,294],[810,270],[995,283],[1190,270],[1415,280]],duration:3.7},
+ {id:'Rollout 2',color:C.orange,points:[[140,385],[290,390],[465,403],[635,385],[810,405],[995,385],[1190,403],[1415,390]],duration:4.2},
+ {id:'Rollout 3',color:C.purple,points:[[140,385],[290,500],[465,490],[635,507],[810,493],[995,510],[1190,492],[1415,505]],duration:3.95}
+];
+const firstSuffix=[[635,385],[722,448],[815,556],[900,613],[1090,613],[1250,600],[1415,618]];
+const secondSuffix=[[1090,613],[1160,652],[1248,716],[1330,739],[1415,739]];
+function pointAlong(points,p){
+ const lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
+ const total=lengths.reduce((a,b)=>a+b,0),target=clamp(p)*total;
+ let distance=0;
+ for(let i=0;i<lengths.length;i++){
+  if(target<=distance+lengths[i]||i===lengths.length-1){
+   const f=clamp((target-distance)/lengths[i]);
+   return [points[i][0]+(points[i+1][0]-points[i][0])*f,points[i][1]+(points[i+1][1]-points[i][1])*f];
+  }
+  distance+=lengths[i];
+ }
+ return points[0];
+}
+function trail(points,p,color,width=3,active=false){
+ p=clamp(p);if(p<=0)return;
+ const end=pointAlong(points,p),lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
+ const target=lengths.reduce((a,b)=>a+b,0)*p;
+ ctx.beginPath();ctx.moveTo(...points[0]);let distance=0;
+ for(let i=0;i<lengths.length;i++){
+  if(distance+lengths[i]<=target){ctx.lineTo(...points[i+1]);}else{ctx.lineTo(...end);break;}
+  distance+=lengths[i];
+ }
+ ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+ distance=0;
+ for(let i=1;i<points.length;i++){distance+=lengths[i-1];if(distance<=target+.01)circle(...points[i],6,color);}
+ if(active&&p<1){ctx.save();ctx.shadowColor=color;ctx.shadowBlur=22;circle(...end,7,C.fg);ctx.restore();}
+}
+function ring(p,t,color){
+ const pulse=(Math.sin(t*5)+1)/2;
+ ctx.save();ctx.globalAlpha=.3+pulse*.25;circle(...p,23+pulse*8,color,true);ctx.restore();circle(...p,13,color);circle(...p,4,C.fg);
+}
+function relation(a,b,opacity=1,color='#71849f'){
+ ctx.save();ctx.globalAlpha=opacity;line(...a,...b,color,1.7,[4,7]);circle(...a,11,color,true);circle(...b,11,color,true);ctx.restore();
+}
+function state(t){
+ if(t<4.5)return ['Roll out N trajectories. In parallel.','Each path starts from the same question and gathers its own evidence.','Parallel rollout'];
+ if(t<7)return ['Compare experience. Choose a continuation.','Align shared facts, compare actions and returns, then select a parent prefix.','Select a prefix'];
+ if(t<11)return ['Keep the prefix. Roll a new suffix.','The selected history stays intact while a fresh continuation unfolds.','Continue'];
+ if(t<15)return ['New experience. A new continuation point.','Incorporate the child, update the graph, and choose again.','Update & select'];
+ if(t<19)return ['Continue again, from the updated pool.','A generated trajectory can itself supply the next parent prefix.','Continue again'];
+ return ['More exploration. One training demonstration.','Apply shared admission and quality selection to the complete candidate pool.','Select demonstration'];
+}
+function world(t,compact=false){
+ const initial=seeds.map(s=>ease((t-.25)/s.duration));
+ const child1=ease((t-7)/3.2),child2=ease((t-15)/3.2);
+ const selecting1=t>=5.4&&t<11,selecting2=t>=13.2&&t<19,final=t>=19;
+ // Dim finished alternatives when attention moves to a chosen prefix.
+ seeds.forEach((s,i)=>{
+  ctx.save();ctx.globalAlpha=t<5.4?1:(i===1?.85:.34);
+  trail(s.points,initial[i],s.color,3,true);ctx.restore();
+  if(!compact){text(s.id,294,s.points[1][1]-23,23,s.color,500);}
+ });
+ // Cross-trajectory fact alignment appears after independent collection.
+ if(t>=4.5){
+  const p=ease((t-4.5)/.6);
+  relation(seeds[0].points[2],seeds[1].points[2],p*.75);
+  relation(seeds[1].points[2],seeds[2].points[2],p*.75);
+  relation(seeds[0].points[4],seeds[2].points[4],p*.5);
+  if(!compact&&t<7){text('shared evidence',465,222,23,C.muted,400,'center');}
+ }
+ // Prefix is drawn over its exact original path, never moved between parents.
+ const prefix=seeds[1].points.slice(0,4);
+ if(t>=5.4){trail(prefix,1,C.orange,6);}
+ if(selecting1){ring(prefix.at(-1),t,C.mint);}
+ if(!compact&&t>=5.4&&t<11){
+  text('SELECTED CUT',650,348,22,C.mint,700);
+  text('Complete prefix retained',300,439,23,C.orange,600);
+ }
+ if(child1>0){
+  trail(firstSuffix,child1,C.mint,5,true);
+  if(!compact){text('Continuation 1',905,658,24,C.mint,600);}
+ }
+ // The first child's new evidence informs the second selection.
+ if(t>=11){
+  relation([995,385],[1090,613],ease((t-11)/.7)*.8,C.mint);
+  if(!compact&&t<15){text('new evidence updates the graph',1000,552,23,C.mint,400,'center');}
+ }
+ if(t>=13.2){trail(firstSuffix.slice(0,5),1,C.mint,7);}
+ if(selecting2){ring([1090,613],t,C.orange);}
+ if(!compact&&t>=13.2&&t<19){text('NEXT CUT',1090,582,22,C.orange,700,'center');}
+ if(child2>0){
+  trail(secondSuffix,child2,'#f4d27d',5,true);
+  if(!compact){text('Continuation 2',1110,787,24,'#f4d27d',600);}
+ }
+ // One complete lineage is selected only after all candidates are collected.
+ if(final){
+  trail(prefix,1,C.orange,6);trail(firstSuffix.slice(0,5),1,C.mint,7);trail(secondSuffix,1,'#f4d27d',7);
+  if(!compact){
+   ctx.fillStyle='#162a26';ctx.fillRect(1204,194,272,50);
+   text('1 selected SFT record',1340,228,24,C.mint,600,'center');
+   seeds.forEach((s,i)=>text(i===1?'eligible':'not selected',1436,s.points.at(-1)[1]+7,20,C.muted,400));
+   text('selected',1436,746,21,'#f4d27d',700);
+  }
+ }
+ // The common question is rendered on top of all seed paths.
+ circle(140,385,34,C.bg);circle(140,385,34,C.blue,true);text('Q',140,397,33,C.fg,600,'center');
+ if(!compact){text('Same question',140,448,23,C.muted,400,'center');}
+}
 function cover(t){
  base(500);
- for(let x=875;x<1560;x+=38)for(let y=48;y<460;y+=38)circle(x,y,1,'#1d2b3e');
- text('G-RFT',86,236,148,C.fg,750);
- text('Reuse the progress.',94,311,37,C.blue,500);
- text('Explore the next decision.',94,361,37,C.fg,500);
- text('Graph-based Rejection Sampling Fine-Tuning',96,447,25,C.muted);
- const ys=[142,250,358],xs=[925,1055,1185,1315,1445];
- ys.forEach((y,i)=>{const c=[C.blue,C.orange,C.purple][i];line(925,y,1445,y,C.line,3);xs.forEach(x=>circle(x,y,6,c));});
- line(1055,142,1055,358,'#6a7c93',2,[4,7]);
- const p=[1185,250,1280,250,1275,193,1380,193];
- curve(p,C.mint,6);line(1380,193,1480,193,C.mint,6);
- circle(1185,250,14,C.mint);circle(1480,193,7,C.mint);
- const u=(t%6)/6;
- const x=1185+(1480-1185)*ease(u),y=x<1380?250-57*ease((x-1185)/195):193;
- ctx.shadowBlur=20;ctx.shadowColor=C.mint;circle(x,y,5,C.fg);ctx.shadowBlur=0;
- text('retain',1035,411,23,C.muted);text('continue',1310,411,23,C.mint);
+ text('G-RFT',86,215,143,C.fg,750);
+ text('Roll out. Select.',94,296,39,C.blue,500);
+ text('Continue. Repeat.',94,347,39,C.fg,500);
+ text('Graph-based Rejection Sampling Fine-Tuning',96,449,24,C.muted);
+ ctx.save();ctx.translate(735,-25);ctx.scale(.51,.51);world(t*2,true);ctx.restore();
+ text(state(t*2)[2],1170,442,25,C.mint,600,'center');
 }
 function method(t){
- base(760);
- const phase=Math.min(3,Math.floor(t/3));
- const titles=['Align shared evidence.','Choose where to continue.','Keep the prefix. Explore a new suffix.','Update experience. Select a demonstration.'];
- const subs=['Different histories can contain semantically equivalent facts.','Compare action diversity and observed continuation returns.','Continue from one complete parent history with the frozen model.','New trajectories inform the next selection; admitted candidates compete for SFT.'];
- text('G-RFT',72,66,28,C.blue,700);text('Graph-guided trajectory evolution',1520,66,23,C.muted,400,'right');
- text(titles[phase],72,143,48,C.fg,700);text(subs[phase],75,193,27,C.muted);
- const xs=[280,445,610,775,940,1105],ys=[300,410];
- ys.forEach((y,i)=>{const col=i?C.orange:C.blue;line(280,y,1105,y,col,3);xs.forEach(x=>circle(x,y,8,col));text(`Seed ${i+1}`,76,y+8,27,C.muted);text(i?'answer B':'answer A',1150,y+8,24,col);});
- line(445,300,445,410,C.muted,2,[5,7]);
- text('Shared fact',445,260,25,C.muted,400,'center');
- if(phase>=1){
-   ctx.strokeStyle=C.mint;ctx.lineWidth=2;ctx.strokeRect(255,379,380,63);
-   circle(610,410,18,C.mint);circle(610,410,28,'#365d5d',true);
-   text('Complete parent prefix',255,478,24,C.mint,600);
- }
- // A child history keeps a literal copy of one parent's prefix, never mixed histories.
- if(phase>=2){
-   const p=ease((t-6)/2);
-   ctx.globalAlpha=p;
-   text('Child',76,566,27,C.mint);
-   line(280,558,610,558,C.orange,4,[6,5]);[280,445,610].forEach(x=>circle(x,558,7,C.orange));
-   line(610,442,610,531,C.muted,2,[4,6]);
-   curve([610,558,750,558,750,510,875,510],C.mint,6,p);
-   if(p>.75){line(875,510,1105,510,C.mint,6);circle(875,510,8,C.mint);circle(1105,510,8,C.mint);}
-   text('Retained messages + tool observations',280,614,23,C.muted);
-   text('New suffix',910,558,27,C.mint,600);
-   ctx.globalAlpha=1;
- }
- if(phase===3){
-   line(1180,510,1280,510,C.mint,3);ctx.strokeStyle='#335c56';ctx.strokeRect(1280,470,248,86);
-   text('SFT export',1404,507,28,C.mint,700,'center');text('0 or 1 per question',1404,537,20,C.muted,400,'center');
- }
- const labels=['Align facts','Select a cut','Generate suffix','Update & select'];
- labels.forEach((s,i)=>{const x=75+i*380;line(x,670,x+320,670,i<=phase?C.mint:C.line,3);text(s,x,711,26,i===phase?C.fg:C.muted,i===phase?700:400);});
- text('Conceptual illustration; not benchmark data. Histories stay separate.',75,748,19,C.muted);
+ base(900);
+ const [title,subtitle]=state(t);
+ text('G-RFT',72,57,28,C.blue,700);
+ text('3 seeds shown · N is configurable',1520,57,23,C.muted,400,'right');
+ text(title,72,123,45,C.fg,700);
+ text(subtitle,75,174,25,C.muted);
+ world(t);
+ text('Frozen generator. Complete histories. Iterative graph updates.',75,862,25,C.muted);
+ text('Conceptual illustration',1520,862,21,C.muted,400,'right');
 }
 function results(data){
  base(900);
@@ -105,9 +177,10 @@ function results(data){
  text('Means over 3 runs. Accuracy / item-level F1 (%). Full uncertainty and protocol: docs/research.md',75,861,23,C.muted);
 }
 window.draw=(kind,t=0,data=null)=>{if(kind==='cover')cover(t);else if(kind==='method')method(t);else results(data)};
-window.draw('cover');window.__ready=true;
+window.draw('cover');
+window.__seek=t=>window.draw(new URLSearchParams(location.search).get('kind')||'method',t);
 let start=null;
-function tick(now){if(start===null)start=now;if(!window.__recording){const kind=new URLSearchParams(location.search).get('kind')||'cover';if(kind!=='results')window.draw(kind,((now-start)/1000)%(kind==='cover'?6:12));}requestAnimationFrame(tick)}
+function tick(now){if(start===null){start=now;window.__ready=true;}if(!window.__recording){const kind=new URLSearchParams(location.search).get('kind')||'cover';if(kind!=='results')window.draw(kind,((now-start)/1000)%(kind==='cover'?12:24));}requestAnimationFrame(tick)}
 requestAnimationFrame(tick);
 </script>
 </html>

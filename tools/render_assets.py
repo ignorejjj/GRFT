@@ -38,6 +38,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", type=Path, help="Optional existing Chromium executable")
     parser.add_argument("--fps", type=int, default=10)
+    parser.add_argument("--kind", choices=("all", "cover", "method", "results"), default="all")
     args = parser.parse_args()
     if not 1 <= args.fps <= 30:
         parser.error("fps must be between 1 and 30")
@@ -54,22 +55,25 @@ def main() -> None:
         page.evaluate("window.__recording = true")
         page.evaluate("document.fonts.ready")
         for kind, duration, name in [
-            ("cover", 6, "cover"),
-            ("method", 12, "trajectory-evolution"),
+            ("cover", 12, "cover"),
+            ("method", 24, "trajectory-evolution"),
         ]:
+            if args.kind not in ("all", kind):
+                continue
             frames = []
             for index in range(duration * args.fps):
                 page.evaluate("([kind,t])=>window.draw(kind,t)", [kind, index / args.fps])
                 frame = Image.open(io.BytesIO(page.locator("canvas").screenshot())).convert("RGB")
-                if index == (0 if kind == "cover" else 10 * args.fps):
+                if index == round((8.5 if kind == "cover" else 21) * args.fps):
                     frame.save(output / f"{name}.png")
                 frames.append(
                     frame.resize((1200, round(frame.height * 0.75)), Image.Resampling.LANCZOS)
                 )
             encode_gif(frames, output / f"{name}.gif", args.fps)
             print(f"Rendered {name}: {len(frames)} frames", flush=True)
-        page.evaluate("data=>window.draw('results',0,data)", data)
-        page.locator("canvas").screenshot(path=str(output / "results.png"))
+        if args.kind in ("all", "results"):
+            page.evaluate("data=>window.draw('results',0,data)", data)
+            page.locator("canvas").screenshot(path=str(output / "results.png"))
         browser.close()
 
 

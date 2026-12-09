@@ -55,8 +55,8 @@ def main() -> None:
         page.evaluate("window.__recording = true")
         page.evaluate("document.fonts.ready")
         for kind, duration, name in [
-            ("cover", 10, "cover"),
-            ("method", 20, "trajectory-evolution"),
+            ("cover", 8, "cover"),
+            ("method", 16, "trajectory-evolution"),
         ]:
             if args.kind not in ("all", kind):
                 continue
@@ -64,7 +64,7 @@ def main() -> None:
             for index in range(duration * args.fps):
                 page.evaluate("([kind,t])=>window.draw(kind,t)", [kind, index / args.fps])
                 frame = Image.open(io.BytesIO(page.locator("canvas").screenshot())).convert("RGB")
-                if index == round((7.1 if kind == "cover" else 17.5) * args.fps):
+                if index == round((7.3 if kind == "cover" else 14.6) * args.fps):
                     frame.save(output / f"{name}.png")
                 frames.append(
                     frame.resize((1200, round(frame.height * 0.75)), Image.Resampling.LANCZOS)

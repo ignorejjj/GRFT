@@ -22,20 +22,28 @@ function curve(points,color,width=4,progress=1){
  ctx.save();ctx.beginPath();ctx.moveTo(points[0],points[1]);ctx.bezierCurveTo(...points.slice(2));ctx.strokeStyle=color;ctx.lineWidth=width;
  if(progress<1){ctx.setLineDash([900*progress,900]);}ctx.stroke();ctx.restore();
 }
-// A visual information graph: equal shapes are equivalent tool-supported facts.
-// Colored edges retain each trajectory's provenance when fact nodes coalesce.
-const seedColors=[C.blue,C.orange,C.purple];
-const rawSeeds=[240,440,640].map(y=>[[130,440],[360,y],[590,y],[820,y],[1050,y],[1330,y],[1460,y]]);
+// Colored paths preserve history provenance; shared shapes encode equivalent facts.
+const seedColors=[C.blue,C.orange,C.purple,'#81c8dd','#e287a2'];
+const columns=[100,300,480,660,840,1020,1200,1360,1480];
+const rawSeeds=[175,305,435,565,695].map((y,i)=>columns.map((x,j)=>j===0?[100,435]:[x,y+(j>1&&j<8?Math.sin(j*1.7+i)*12:0)]));
 const lerpPoint=(a,b,p)=>[a[0]+(b[0]-a[0])*p,a[1]+(b[1]-a[1])*p];
-const mergePhase=(t,delay=0)=>ease((t-4.2-delay)/2.35);
-const updatePhase=t=>ease((t-13.4)/2.2);
+const groups=[
+ {kind:'diamond',at:[300,435],members:[[0,1],[1,1],[2,1],[3,1],[4,1]],start:3.2},
+ {kind:'hex',at:[660,310],members:[[0,3],[1,3],[2,3]],start:3.35},
+ {kind:'double',at:[840,590],members:[[2,4],[3,4],[4,4]],start:3.5},
+ {kind:'square',at:[1020,410],members:[[0,5],[2,5],[4,5]],start:3.65},
+ {kind:'pentagon',at:[1200,505],members:[[1,6],[3,6]],start:3.8}
+];
+const groupProgress=(g,t)=>ease((t-g.start)/1.65);
+const firstMerge=t=>ease((t-10)/1.45);
+const thirdMerge=t=>ease((t-19.7)/1.25);
+function groupOf(i,j){return groups.find(g=>g.members.some(([a,b])=>a===i&&b===j));}
 function graphSeeds(t){
- const m=mergePhase(t),m2=mergePhase(t,.12),m3=mergePhase(t,.24),u=updatePhase(t);
  return rawSeeds.map((path,i)=>path.map((p,j)=>{
-  if(j===1)return lerpPoint(p,[360,440],m);
-  if(j===3&&i<2)return lerpPoint(p,[820,340],m2);
-  if(j===4&&i>0)return lerpPoint(p,[1050,540],m3);
-  if(j===5&&i===2)return lerpPoint(p,[1230,660],u);
+  const g=groupOf(i,j);
+  if(g)return lerpPoint(p,g.at,groupProgress(g,t));
+  if(i===0&&j===7)return lerpPoint(p,[1270,215],firstMerge(t));
+  if(i===4&&j===7)return lerpPoint(p,[1320,735],thirdMerge(t));
   return p;
  }));
 }
@@ -88,6 +96,9 @@ function factShape(x,y,kind,r=13){
  ctx.beginPath();
  if(kind==='diamond'){ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();}
  else if(kind==='square'){ctx.rect(x-r,y-r,r*2,r*2);}
+ else if(kind==='triangle'){ctx.moveTo(x,y-r);ctx.lineTo(x+r,y+r);ctx.lineTo(x-r,y+r);ctx.closePath();}
+ else if(kind==='plus'){ctx.moveTo(x-r,y);ctx.lineTo(x+r,y);ctx.moveTo(x,y-r);ctx.lineTo(x,y+r);}
+ else if(kind==='pentagon'){for(let i=0;i<5;i++){const a=i*Math.PI*2/5-Math.PI/2;const p=[x+Math.cos(a)*r,y+Math.sin(a)*r];i?ctx.lineTo(...p):ctx.moveTo(...p);}ctx.closePath();}
  else if(kind==='hex'){for(let i=0;i<6;i++){const a=i*Math.PI/3;const p=[x+Math.cos(a)*r,y+Math.sin(a)*r];i?ctx.lineTo(...p):ctx.moveTo(...p);}ctx.closePath();}
  else {ctx.arc(x,y,r,0,Math.PI*2);if(kind==='double'){ctx.moveTo(x+r*.42,y);ctx.arc(x,y,r*.42,0,Math.PI*2);}}
 }
@@ -107,64 +118,80 @@ function check(p,color){
  circle(...p,24,C.bg);circle(...p,24,color,true);
  ctx.beginPath();ctx.moveTo(p[0]-10,p[1]);ctx.lineTo(p[0]-2,p[1]+8);ctx.lineTo(p[0]+12,p[1]-9);ctx.strokeStyle=color;ctx.lineWidth=5;ctx.stroke();
 }
+function signal(path,t,start,duration,color){
+ const p=(t-start)/duration;if(p<0||p>1)return;
+ const samples=smoothPath(path);
+ [0,.055,.11].forEach((lag,i)=>{const q=p-lag;if(q<0||q>1)return;ctx.save();ctx.globalAlpha=(1-i*.24)*Math.sin(Math.PI*clamp(q))*.8;const at=pointAlong(samples,q);ctx.shadowColor=color;ctx.shadowBlur=14;circle(...at,5-i,color);ctx.restore();});
+}
+function activeHalo(at,t,start,end,color){
+ if(t<start||t>end)return;
+ ctx.save();ctx.globalAlpha*=ease((t-start)/.25)*(1-ease((t-end+.35)/.35));halo(at,t,color);ctx.restore();
+}
 function world(t){
- const paths=graphSeeds(t),m=mergePhase(t),m2=mergePhase(t,.12),m3=mergePhase(t,.24),u=updatePhase(t);
- const progress=[3.6,4.05,3.8].map(d=>ease((t-.15)/d));
- const childP=ease((t-9)/3.8),nextP=ease((t-17)/3.8);
- const childNode=lerpPoint([1130,745],[1230,660],u);
- const child=[paths[1][3],[915,605],childNode,[1410,740]];
- const second=[childNode,[1340,550],[1455,455]];
- const final=t>=21;
- let fade=1-ease((t-23.25)/.75);
+ const paths=graphSeeds(t),progress=[2.8,3,2.7,2.95,2.85].map(d=>ease((t-.12)/d));
+ const firstP=ease((t-6.2)/3.3),secondP=ease((t-12.1)/3.1),thirdP=ease((t-16)/3.3);
+ const mergedFirst=lerpPoint([1135,100],[1270,215],firstMerge(t));
+ const mergedThird=lerpPoint([1320,790],[1320,735],thirdMerge(t));
+ const first=[paths[1][3],[795,205],[960,115],mergedFirst,[1410,100],[1490,170]];
+ const second=[mergedFirst,[1350,315],[1430,365],[1500,430]];
+ const third=[paths[3][4],[955,720],[1120,785],mergedThird,[1490,800]];
+ const final=ease((t-21.1)/.5),fade=1-ease((t-23.4)/.6);
  ctx.save();ctx.globalAlpha=fade;
- // Simultaneous generation followed by continuous deformation into a shared graph.
- paths.forEach((p,i)=>{ctx.save();ctx.globalAlpha=1-ease((t-6.8)/.55)*(i===1?.26:.65);trail(p,progress[i],seedColors[i],4,true);ctx.restore();});
- if(t>=7.3){trail(paths[1].slice(0,4),1,C.orange,4+3*ease((t-7.3)/.5));}
- if(childP>0)trail(child,childP,C.mint,6,true);
- if(t>=16)trail(child.slice(0,3),1,C.mint,6+2*ease((t-16)/.5));
- if(nextP>0)trail(second,nextP,'#f4d27d',6,true);
- if(final){trail(paths[1].slice(0,4),1,C.orange,8);trail(child.slice(0,3),1,C.mint,8);trail(second,1,'#f4d27d',8);}
- // Single shapes become multicolored shared nodes only when coalescence completes.
+ // The initial population grows concurrently, then becomes the persistent graph.
  paths.forEach((path,i)=>{
-  path.forEach((p,j)=>{
-   if(j===0||!reached(path,progress[i],j))return;
-   if(j===1&&m===1)return;
-   if(j===3&&i<2&&m2===1)return;
-   if(j===4&&i>0&&m3===1)return;
-   if(j===5&&i===2&&u===1)return;
-   let kind=j===1?'diamond':j===3&&i<2?'hex':j===4&&i>0?'double':j===5&&i===2?'square':'circle';
-   ctx.save();ctx.globalAlpha=1-.38*ease((t-6.8)/.55);fact(p,kind,seedColors[i],j===6?9:13);ctx.restore();
-  });
+  ctx.save();ctx.globalAlpha*=1-ease((t-5.5)/.5)*(i===1?.35:.67);
+  trail(path,progress[i],seedColors[i],3.2,true);ctx.restore();
  });
- if(m>.96)shared([360,440],'diamond',seedColors,ease((m-.96)/.04));
- if(m2>.96)shared([820,340],'hex',[C.blue,C.orange],ease((m2-.96)/.04));
- if(m3>.96)shared([1050,540],'double',[C.orange,C.purple],ease((m3-.96)/.04));
- // Matching child evidence physically joins an existing graph node in the update.
- if(childP>0){
-  child.forEach((p,j)=>{if(j===0||!reached(child,childP,j))return;if(j===2&&u===1)return;fact(p,j===2?'square':'circle',C.mint,j===3?9:13);});
- }
- if(u>.96)shared(childNode,'square',[C.purple,C.mint],ease((u-.96)/.04));
- if(nextP>0)second.forEach((p,j)=>{if(j&&reached(second,nextP,j))fact(p,'circle','#f4d27d',j===2?9:13);});
- // Competing locations briefly pulse before one full parent prefix is retained.
- if(t>=6.9&&t<7.7){halo([360,440],t,C.blue);halo([1050,540],t,C.purple);}
- if(t>=7.3&&t<12.7)halo(paths[1][3],t,C.mint);
- if(t>=15.8&&t<20.8)halo(childNode,t,C.orange);
- if(final)check(second.at(-1),'#f4d27d');
- // A prompt symbol introduces the task without a text label.
- circle(130,440,35,C.bg);circle(130,440,35,C.blue,true);
- ctx.strokeStyle=C.fg;ctx.lineWidth=3;ctx.strokeRect(116,423,28,34);
- line(122,433,138,433,C.fg,2);line(122,441,138,441,C.fg,2);line(122,449,132,449,C.fg,2);
+ if(t>5.8){ctx.save();ctx.globalAlpha*=ease((t-5.8)/.35);trail(paths[1].slice(0,4),1,C.orange,6);ctx.restore();}
+ if(firstP>0){ctx.save();ctx.globalAlpha*=1-final*.15;trail(first,firstP,C.mint,5,true);ctx.restore();}
+ if(t>11.6){ctx.save();ctx.globalAlpha*=ease((t-11.6)/.4);trail(first.slice(0,4),1,C.mint,6);ctx.restore();}
+ if(secondP>0)trail(second,secondP,'#f4d27d',5,true);
+ if(t>15.5){ctx.save();ctx.globalAlpha*=ease((t-15.5)/.35)*(1-final*.7);trail(paths[3].slice(0,5),1,seedColors[3],5);ctx.restore();}
+ if(thirdP>0){ctx.save();ctx.globalAlpha*=1-final*.65;trail(third,thirdP,'#f3a987',5,true);ctx.restore();}
+ if(final>0){ctx.save();ctx.globalAlpha*=final;trail(paths[1].slice(0,4),1,C.orange,7);trail(first.slice(0,4),1,C.mint,7);trail(second,1,'#f4d27d',7);ctx.restore();}
+ // Matching symbols converge. Each merged node retains all contributing colors.
+ paths.forEach((path,i)=>path.forEach((at,j)=>{
+  if(j===0||!reached(path,progress[i],j))return;
+  const g=groupOf(i,j);
+  if(g&&groupProgress(g,t)===1)return;
+  if(i===0&&j===7&&firstMerge(t)===1)return;
+  if(i===4&&j===7&&thirdMerge(t)===1)return;
+  const kind=g?g.kind:i===0&&j===7?'triangle':i===4&&j===7?'plus':'circle';
+  ctx.save();ctx.globalAlpha*=1-.43*ease((t-5.5)/.5);fact(at,kind,seedColors[i],j===8?7:10);ctx.restore();
+ }));
+ groups.forEach(g=>{const m=groupProgress(g,t);if(m>.96)shared(g.at,g.kind,g.members.map(([i])=>seedColors[i]),ease((m-.96)/.04));});
+ [
+  {path:first,p:firstP,color:C.mint,special:3,kind:'triangle',merge:firstMerge(t)},
+  {path:second,p:secondP,color:'#f4d27d',special:-1,merge:0},
+  {path:third,p:thirdP,color:'#f3a987',special:3,kind:'plus',merge:thirdMerge(t)}
+ ].forEach(item=>{
+  if(item.p<=0)return;
+  item.path.forEach((at,j)=>{if(!j||!reached(item.path,item.p,j)||(j===item.special&&item.merge===1))return;fact(at,j===item.special?item.kind:'circle',item.color,j===item.path.length-1?7:10);});
+ });
+ if(firstMerge(t)>.96)shared(mergedFirst,'triangle',[seedColors[0],C.mint],ease((firstMerge(t)-.96)/.04));
+ if(thirdMerge(t)>.96)shared(mergedThird,'plus',[seedColors[4],'#f3a987'],ease((thirdMerge(t)-.96)/.04));
+ // Evaluation is communicated by a focused scan, not invented numerical scores.
+ [0,2,3,4].forEach((i,k)=>activeHalo(groups[i].at,t,5.35+k*.07,5.9+k*.07,seedColors[k]));
+ activeHalo(paths[1][3],t,5.8,9.5,C.mint);
+ activeHalo(mergedFirst,t,11.55,15.15,C.orange);
+ activeHalo(paths[3][4],t,15.45,19.3,'#f3a987');
+ signal(paths[1].slice(0,4),t,5.8,1.25,C.fg);
+ signal([...paths[1].slice(0,4),...first.slice(1,4)],t,11.5,1.4,C.fg);
+ signal(paths[3].slice(0,5),t,15.5,1.15,C.fg);
+ if(final>0){ctx.save();ctx.globalAlpha*=final;check(second.at(-1),'#f4d27d');ctx.restore();}
+ circle(100,435,31,C.bg);circle(100,435,31,C.blue,true);
+ ctx.strokeStyle=C.fg;ctx.lineWidth=3;ctx.strokeRect(87,419,26,32);
+ line(93,428,107,428,C.fg,2);line(93,436,107,436,C.fg,2);line(93,444,102,444,C.fg,2);
  ctx.restore();
 }
 function cover(t){
- base(500);
- text('G-RFT',76,295,154,C.fg,750);
- ctx.save();ctx.translate(620,-16);ctx.scale(.62,.62);world(t*2.4);ctx.restore();
+ base(500);text('G-RFT',76,295,154,C.fg,750);
+ ctx.save();ctx.translate(625,-20);ctx.scale(.60,.60);world(t*3);ctx.restore();
 }
 function method(t){
  base(900);
- // No titles, labels, counters, footnotes, or small print in the method film.
- ctx.save();ctx.translate(0,-95);ctx.scale(1,1.18);world(t*1.2);ctx.restore();
+ // The film is completely visual; captions and the seed-count caveat live in README.
+ ctx.save();ctx.translate(0,5);world(t*1.5);ctx.restore();
 }
 function results(data){
  base(900);
@@ -197,7 +224,7 @@ window.draw=(kind,t=0,data=null)=>{if(kind==='cover')cover(t);else if(kind==='me
 window.draw('cover');
 window.__seek=t=>window.draw(new URLSearchParams(location.search).get('kind')||'method',t);
 let start=null;
-function tick(now){if(start===null){start=now;window.__ready=true;}if(!window.__recording){const kind=new URLSearchParams(location.search).get('kind')||'cover';if(kind!=='results')window.draw(kind,((now-start)/1000)%(kind==='cover'?10:20));}requestAnimationFrame(tick)}
+function tick(now){if(start===null){start=now;window.__ready=true;}if(!window.__recording){const kind=new URLSearchParams(location.search).get('kind')||'cover';if(kind!=='results')window.draw(kind,((now-start)/1000)%(kind==='cover'?8:16));}requestAnimationFrame(tick)}
 requestAnimationFrame(tick);
 </script>
 </html>

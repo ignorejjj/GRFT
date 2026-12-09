@@ -96,10 +96,10 @@ candidate-yield result, not an inference-speed claim.
 ## How it works
 
 <p align="center">
-  <img src="assets/readme/trajectory-evolution.gif" alt="Three trajectories grow in parallel. Matching fact shapes move together and merge into shared graph nodes with multicolored rings. A selected parent prefix is highlighted, a new suffix grows, its evidence merges into the graph, and a second continuation is selected and generated." width="100%">
+  <img src="assets/readme/trajectory-evolution.gif" alt="Five trajectories grow in parallel. Matching facts merge into a shared graph, followed by three successive selections and continuations. New evidence joins existing nodes, and one complete lineage is selected." width="100%">
 </p>
 
-*Conceptual animation with three illustrative seeds; the seed count is configurable.
+*Conceptual animation with five illustrative seeds; the seed count is configurable.
 The paper uses two seeds. Matching shapes merge into shared fact nodes; colored
 edges retain trajectory provenance. Node merging does not splice histories.
 The diagram does not represent a measured run or relative costs.*

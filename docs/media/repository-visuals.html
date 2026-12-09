@@ -27,17 +27,34 @@ function curve(points,color,width=4,progress=1){
 const seedColors=[C.blue,C.orange,C.purple];
 const rawSeeds=[240,440,640].map(y=>[[130,440],[360,y],[590,y],[820,y],[1050,y],[1330,y],[1460,y]]);
 const lerpPoint=(a,b,p)=>[a[0]+(b[0]-a[0])*p,a[1]+(b[1]-a[1])*p];
-const mergePhase=t=>ease((t-4.2)/2.6);
+const mergePhase=(t,delay=0)=>ease((t-4.2-delay)/2.35);
 const updatePhase=t=>ease((t-13.4)/2.2);
 function graphSeeds(t){
- const m=mergePhase(t),u=updatePhase(t);
+ const m=mergePhase(t),m2=mergePhase(t,.12),m3=mergePhase(t,.24),u=updatePhase(t);
  return rawSeeds.map((path,i)=>path.map((p,j)=>{
   if(j===1)return lerpPoint(p,[360,440],m);
-  if(j===3&&i<2)return lerpPoint(p,[820,340],m);
-  if(j===4&&i>0)return lerpPoint(p,[1050,540],m);
+  if(j===3&&i<2)return lerpPoint(p,[820,340],m2);
+  if(j===4&&i>0)return lerpPoint(p,[1050,540],m3);
   if(j===5&&i===2)return lerpPoint(p,[1230,660],u);
   return p;
  }));
+}
+// Gentle interpolating curves pass through every fact node. Arc-length sampling
+// keeps the rollout head moving smoothly around corners, without cutting nodes.
+function smoothPath(points){
+ const out=[points[0]],steps=12,tension=.16;
+ for(let i=0;i<points.length-1;i++){
+  const a=points[Math.max(0,i-1)],b=points[i],c=points[i+1];
+  // Tangents depend only on retained points, so highlighting a prefix never
+  // changes its geometry compared with the complete parent path.
+  const u=[b[0]+(b[0]-a[0])*tension,b[1]+(b[1]-a[1])*tension];
+  const v=[c[0]-(c[0]-b[0])*tension,c[1]-(c[1]-b[1])*tension];
+  for(let j=1;j<=steps;j++){
+   const t=j/steps,s=1-t;
+   out.push([0,1].map(k=>s*s*s*b[k]+3*s*s*t*u[k]+3*s*t*t*v[k]+t*t*t*c[k]));
+  }
+ }
+ return out;
 }
 function pointAlong(points,p){
  const lens=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
@@ -50,6 +67,7 @@ function pointAlong(points,p){
 }
 function trail(points,p,color,width=4,active=false){
  p=clamp(p);if(p<=0)return;
+ points=smoothPath(points);
  const lens=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
  const target=lens.reduce((a,b)=>a+b,0)*p,end=pointAlong(points,p);let dist=0;
  ctx.beginPath();ctx.moveTo(...points[0]);
@@ -61,6 +79,7 @@ function trail(points,p,color,width=4,active=false){
  if(active&&p<1){ctx.save();ctx.shadowColor=color;ctx.shadowBlur=25;circle(...end,9,C.fg);ctx.restore();}
 }
 function reached(points,p,j){
+ points=smoothPath(points);j*=12;
  let total=0,before=0;
  for(let i=1;i<points.length;i++){const d=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);total+=d;if(i<=j)before+=d;}
  return total*clamp(p)>=before-.01;
@@ -76,7 +95,7 @@ function fact(p,kind,color,r=13){
  factShape(...p,kind,r);ctx.fillStyle=C.bg;ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
 }
 function shared(p,kind,colors,power=1){
- ctx.save();ctx.shadowColor=colors[0];ctx.shadowBlur=12*power;fact(p,kind,C.fg,17);ctx.shadowBlur=0;
+ ctx.save();ctx.globalAlpha*=power;ctx.shadowColor=colors[0];ctx.shadowBlur=12*power;fact(p,kind,C.fg,17);ctx.shadowBlur=0;
  colors.forEach((c,i)=>{ctx.beginPath();ctx.arc(...p,26,i*Math.PI*2/colors.length+.12,(i+1)*Math.PI*2/colors.length-.12);ctx.strokeStyle=c;ctx.lineWidth=5;ctx.stroke();});ctx.restore();
 }
 function halo(p,t,color){
@@ -89,7 +108,7 @@ function check(p,color){
  ctx.beginPath();ctx.moveTo(p[0]-10,p[1]);ctx.lineTo(p[0]-2,p[1]+8);ctx.lineTo(p[0]+12,p[1]-9);ctx.strokeStyle=color;ctx.lineWidth=5;ctx.stroke();
 }
 function world(t){
- const paths=graphSeeds(t),m=mergePhase(t),u=updatePhase(t);
+ const paths=graphSeeds(t),m=mergePhase(t),m2=mergePhase(t,.12),m3=mergePhase(t,.24),u=updatePhase(t);
  const progress=[3.6,4.05,3.8].map(d=>ease((t-.15)/d));
  const childP=ease((t-9)/3.8),nextP=ease((t-17)/3.8);
  const childNode=lerpPoint([1130,745],[1230,660],u);
@@ -99,10 +118,10 @@ function world(t){
  let fade=1-ease((t-23.25)/.75);
  ctx.save();ctx.globalAlpha=fade;
  // Simultaneous generation followed by continuous deformation into a shared graph.
- paths.forEach((p,i)=>{ctx.save();ctx.globalAlpha=t<7?1:(i===1?.74:.35);trail(p,progress[i],seedColors[i],4,true);ctx.restore();});
- if(t>=7.3){trail(paths[1].slice(0,4),1,C.orange,7);}
+ paths.forEach((p,i)=>{ctx.save();ctx.globalAlpha=1-ease((t-6.8)/.55)*(i===1?.26:.65);trail(p,progress[i],seedColors[i],4,true);ctx.restore();});
+ if(t>=7.3){trail(paths[1].slice(0,4),1,C.orange,4+3*ease((t-7.3)/.5));}
  if(childP>0)trail(child,childP,C.mint,6,true);
- if(t>=16)trail(child.slice(0,3),1,C.mint,8);
+ if(t>=16)trail(child.slice(0,3),1,C.mint,6+2*ease((t-16)/.5));
  if(nextP>0)trail(second,nextP,'#f4d27d',6,true);
  if(final){trail(paths[1].slice(0,4),1,C.orange,8);trail(child.slice(0,3),1,C.mint,8);trail(second,1,'#f4d27d',8);}
  // Single shapes become multicolored shared nodes only when coalescence completes.
@@ -110,19 +129,21 @@ function world(t){
   path.forEach((p,j)=>{
    if(j===0||!reached(path,progress[i],j))return;
    if(j===1&&m===1)return;
-   if(j===3&&i<2&&m===1)return;
-   if(j===4&&i>0&&m===1)return;
+   if(j===3&&i<2&&m2===1)return;
+   if(j===4&&i>0&&m3===1)return;
    if(j===5&&i===2&&u===1)return;
    let kind=j===1?'diamond':j===3&&i<2?'hex':j===4&&i>0?'double':j===5&&i===2?'square':'circle';
-   ctx.save();ctx.globalAlpha=t<7?1:.62;fact(p,kind,seedColors[i],j===6?9:13);ctx.restore();
+   ctx.save();ctx.globalAlpha=1-.38*ease((t-6.8)/.55);fact(p,kind,seedColors[i],j===6?9:13);ctx.restore();
   });
  });
- if(m===1){shared([360,440],'diamond',seedColors);shared([820,340],'hex',[C.blue,C.orange]);shared([1050,540],'double',[C.orange,C.purple]);}
+ if(m>.96)shared([360,440],'diamond',seedColors,ease((m-.96)/.04));
+ if(m2>.96)shared([820,340],'hex',[C.blue,C.orange],ease((m2-.96)/.04));
+ if(m3>.96)shared([1050,540],'double',[C.orange,C.purple],ease((m3-.96)/.04));
  // Matching child evidence physically joins an existing graph node in the update.
  if(childP>0){
   child.forEach((p,j)=>{if(j===0||!reached(child,childP,j))return;if(j===2&&u===1)return;fact(p,j===2?'square':'circle',C.mint,j===3?9:13);});
  }
- if(u===1)shared(childNode,'square',[C.purple,C.mint]);
+ if(u>.96)shared(childNode,'square',[C.purple,C.mint],ease((u-.96)/.04));
  if(nextP>0)second.forEach((p,j)=>{if(j&&reached(second,nextP,j))fact(p,'circle','#f4d27d',j===2?9:13);});
  // Competing locations briefly pulse before one full parent prefix is retained.
  if(t>=6.9&&t<7.7){halo([360,440],t,C.blue);halo([1050,540],t,C.purple);}
@@ -138,12 +159,12 @@ function world(t){
 function cover(t){
  base(500);
  text('G-RFT',76,295,154,C.fg,750);
- ctx.save();ctx.translate(620,-16);ctx.scale(.62,.62);world(t*2);ctx.restore();
+ ctx.save();ctx.translate(620,-16);ctx.scale(.62,.62);world(t*2.4);ctx.restore();
 }
 function method(t){
  base(900);
  // No titles, labels, counters, footnotes, or small print in the method film.
- ctx.save();ctx.translate(0,-95);ctx.scale(1,1.18);world(t);ctx.restore();
+ ctx.save();ctx.translate(0,-95);ctx.scale(1,1.18);world(t*1.2);ctx.restore();
 }
 function results(data){
  base(900);
@@ -176,7 +197,7 @@ window.draw=(kind,t=0,data=null)=>{if(kind==='cover')cover(t);else if(kind==='me
 window.draw('cover');
 window.__seek=t=>window.draw(new URLSearchParams(location.search).get('kind')||'method',t);
 let start=null;
-function tick(now){if(start===null){start=now;window.__ready=true;}if(!window.__recording){const kind=new URLSearchParams(location.search).get('kind')||'cover';if(kind!=='results')window.draw(kind,((now-start)/1000)%(kind==='cover'?12:24));}requestAnimationFrame(tick)}
+function tick(now){if(start===null){start=now;window.__ready=true;}if(!window.__recording){const kind=new URLSearchParams(location.search).get('kind')||'cover';if(kind!=='results')window.draw(kind,((now-start)/1000)%(kind==='cover'?10:20));}requestAnimationFrame(tick)}
 requestAnimationFrame(tick);
 </script>
 </html>

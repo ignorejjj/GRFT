@@ -39,14 +39,18 @@ The renderer uses a local canvas source at
 [media/repository-visuals.html](media/repository-visuals.html), deterministic
 frame times, and one GIF palette per sequence. It writes:
 
-- `assets/readme/cover.gif` and `.png`: twelve-second repository cover.
-- `assets/readme/trajectory-evolution.gif` and `.png`: twenty-four-second conceptual loop.
+- `assets/readme/cover.gif` and `.png`: ten-second repository cover.
+- `assets/readme/trajectory-evolution.gif` and `.png`: twenty-second conceptual loop.
 - `assets/readme/results.png`: the paper's controlled RFT / RFT+ / G-RFT results.
 
 GIFs are silent repository illustrations. Check the beginning, phase boundaries,
 and final frames, plus the static posters. The user-supplied presentation
 reference was FlashRSI; all G-RFT geometry and motion here are original, and no
 FlashRSI graphic is redistributed.
+
+The default output uses 20 fps. Rollout heads follow gently curved paths through
+each fact node; merge groups settle with slight stagger, and selection emphasis
+fades in rather than switching abruptly.
 
 The animation first generates three independent seeds simultaneously (an example
 of configurable N). Identically shaped facts physically coalesce into shared
